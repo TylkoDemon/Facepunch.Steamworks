@@ -129,6 +129,68 @@ namespace Steamworks.Data
 		}
 
 		/// <summary>
+		/// Sends one payload to many connections, copying it once into unmanaged memory.
+		/// </summary>
+		/// <remarks>
+		/// The payload is copied once and reference counted. Every connection receives a message that points at the same
+		/// native buffer, so a broadcast costs one copy and one lock whatever the number of recipients. Pass
+		/// <paramref name="laneIndex"/> per message to use the Steam lane configuration.
+		/// </remarks>
+		public static unsafe void SendMessages( Connection[] connections, int connectionCount, IntPtr ptr, int size, SendType sendType, ushort laneIndex, Result[] results )
+		{
+			if ( connections == null )
+				throw new ArgumentNullException( nameof( connections ) );
+			if ( connectionCount < 0 || connectionCount > connections.Length )
+				throw new ArgumentException( "`connectionCount` must be between 0 and `connections.Length`", nameof( connectionCount ) );
+			if ( ptr == IntPtr.Zero )
+				throw new ArgumentNullException( nameof( ptr ) );
+			if ( size == 0 )
+				throw new ArgumentException( "`size` cannot be zero", nameof( size ) );
+			if ( results != null && results.Length < connectionCount )
+				throw new ArgumentException( "`results` must have at least `connectionCount` entries", nameof( results ) );
+			if ( connectionCount > 1024 )
+				throw new ArgumentOutOfRangeException( nameof( connectionCount ) );
+
+			if ( connectionCount == 0 )
+				return;
+
+			var copyPtr = BufferManager.Get( size, connectionCount );
+			Buffer.MemoryCopy( (void*)ptr, (void*)copyPtr, size, size );
+
+			var messages = stackalloc NetMsg*[connectionCount];
+			var messageNumbers = stackalloc long[connectionCount];
+			var resultsPtr = results == null ? null : messageNumbers;
+
+			for ( var i = 0; i < connectionCount; i++ )
+			{
+				messages[i] = SteamNetworkingUtils.AllocateMessage();
+				messages[i]->Connection = connections[i];
+				messages[i]->Flags = sendType;
+				messages[i]->DataPtr = copyPtr;
+				messages[i]->DataSize = size;
+				messages[i]->FreeDataPtr = BufferManager.FreeFunctionPointer;
+				messages[i]->IdxLane = laneIndex;
+			}
+
+			SteamNetworkingSockets.Internal.SendMessages( connectionCount, messages, resultsPtr );
+
+			if ( results == null )
+				return;
+
+			for ( var i = 0; i < connectionCount; i++ )
+				results[i] = resultsPtr[i] < 0 ? (Result) ( -resultsPtr[i] ) : Result.OK;
+		}
+
+		/// <summary>
+		/// Sends one payload to many connections, copying it once into unmanaged memory.
+		/// </summary>
+		public static unsafe void SendMessages( Connection[] connections, int connectionCount, byte[] data, int offset, int length, SendType sendType, ushort laneIndex, Result[] results )
+		{
+			fixed ( byte* ptr = data )
+				SendMessages( connections, connectionCount, (IntPtr) ptr + offset, length, sendType, laneIndex, results );
+		}
+
+		/// <summary>
 		/// Flush any messages waiting on the Nagle timer and send them at the next transmission 
 		/// opportunity (often that means right now).
 		/// </summary>

@@ -123,23 +123,21 @@ namespace Steamworks
 			}
 		}
 
-		public int Receive( int bufferSize = 32, bool receiveToEnd = true )
+		public unsafe int Receive( int bufferSize = 32, bool receiveToEnd = true )
 		{
 			int processed = 0;
-			IntPtr messageBuffer = Marshal.AllocHGlobal( IntPtr.Size * bufferSize );
+			Span<IntPtr> messageBuffer = bufferSize <= 256
+				? stackalloc IntPtr[bufferSize]
+				: new IntPtr[bufferSize];
 
-			try
+			fixed ( IntPtr* buffer = messageBuffer )
 			{
-				processed = SteamNetworkingSockets.Internal.ReceiveMessagesOnPollGroup( pollGroup, messageBuffer, bufferSize );
+				processed = SteamNetworkingSockets.Internal.ReceiveMessagesOnPollGroup( pollGroup, (IntPtr) buffer, bufferSize );
 
 				for ( int i = 0; i < processed; i++ )
 				{
-					ReceiveMessage( Marshal.ReadIntPtr( messageBuffer, i * IntPtr.Size ) );
+					ReceiveMessage( buffer[i] );
 				}
-			}
-			finally
-			{
-				Marshal.FreeHGlobal( messageBuffer );
 			}
 			
 
@@ -154,10 +152,10 @@ namespace Steamworks
 
 		internal unsafe void ReceiveMessage( IntPtr msgPtr )
 		{
-			var msg = Marshal.PtrToStructure<NetMsg>( msgPtr );
+			var msg = (NetMsg*) msgPtr;
 			try
 			{
-				OnMessage( msg.Connection, msg.Identity, msg.DataPtr, msg.DataSize, msg.MessageNumber, msg.RecvTime, msg.Channel );
+				OnMessage( msg->Connection, msg->Identity, msg->DataPtr, msg->DataSize, msg->MessageNumber, msg->RecvTime, msg->Channel );
 			}
 			finally
 			{

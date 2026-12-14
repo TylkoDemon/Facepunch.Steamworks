@@ -130,7 +130,8 @@ namespace Steamworks
 		/// </summary>
 		private static void ProcessCallback( CallbackMsg_t msg, bool isServer )
 		{
-			OnDebugCallback?.Invoke( msg.Type, CallbackToString( msg.Type, msg.Data, msg.DataSize ), isServer );
+			if ( OnDebugCallback != null )
+				OnDebugCallback( msg.Type, CallbackToString( msg.Type, msg.Data, msg.DataSize ), isServer );
 
 			// Is this a special callback telling us that the call result is ready?
 			if ( msg.Type == CallbackType.SteamAPICallCompleted )

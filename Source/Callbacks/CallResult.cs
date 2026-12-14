@@ -58,11 +58,13 @@ namespace Steamworks
 			{
 				if ( !utils.GetAPICallResult( call, ptr, size, (int)t.CallbackType, ref failed ) || failed )
 				{
-					Dispatch.OnDebugCallback?.Invoke( t.CallbackType, "!GetAPICallResult or failed", server );
+					if ( Dispatch.OnDebugCallback != null )
+						Dispatch.OnDebugCallback( t.CallbackType, "!GetAPICallResult or failed", server );
 					return null;
 				}
 
-				Dispatch.OnDebugCallback?.Invoke( t.CallbackType, Dispatch.CallbackToString( t.CallbackType, ptr, size ), server );
+				if ( Dispatch.OnDebugCallback != null )
+					Dispatch.OnDebugCallback( t.CallbackType, Dispatch.CallbackToString( t.CallbackType, ptr, size ), server );
 
 				return ((T)Marshal.PtrToStructure( ptr, typeof( T ) ));
 			}
